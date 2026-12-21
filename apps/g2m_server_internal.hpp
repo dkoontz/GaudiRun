@@ -45,6 +45,9 @@ constexpr uint32_t kMaxRpcTokens = kFrontendMaxRpcTokens;
 constexpr uint32_t kMaxPromptLpTokens = 270336;  // Prompt logprobs RPC buffer cap (eval_ppl <= 128K + 256K Replay gate)
 constexpr uint32_t kMaxDpPfTokens = 131072;      // Parallel DP equal-length prompt prefill cap
 constexpr uint32_t kMaxRadixBlocks = kMaxRpcTokens / PrefixKvLayout::kBlockTokens;  // 4096 blocks @ 1M
+// Visual spans (one per image or video frame) in one prompt. A chat prompt carries
+// the whole message history, so this also bounds images-per-conversation.
+// pf_vl_spans (176 B per span) and dp_pf_vl_spans below are sized by it.
 constexpr int kMaxRpcVlSpans = kFrontendMaxRpcVlSpans;
 constexpr size_t kMaxGuidedSpecBytes = kFrontendMaxGuidedSpecBytes;
 

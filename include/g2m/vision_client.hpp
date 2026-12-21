@@ -290,6 +290,13 @@ public:
     uint64_t request_count() const noexcept { return requests_.load(std::memory_order_relaxed); }
     uint64_t hidden_dim() const noexcept { return hidden_dim_; }
 
+    // Images per /encode_images POST, must stay <= MAX_IMAGES_PER_REQ in
+    // tools/vision_sidecar/server.py: a chat prompt repeats every image of the
+    // message history, so a long conversation sends its specs in chunks of this size.
+    static constexpr size_t kImagesPerSidecarReq = 64;
+    // Bytes of `url` strings per POST, below the sidecar's MAX_JSON_BODY_BYTES.
+    static constexpr size_t kImagesChunkUrlBytes = 128ull * 1024ull * 1024ull;
+
     bool encode_images(const std::vector<VisionImageReqSpec>& specs,
                        std::vector<VisionEncodedSpan>& out_spans,
                        std::string& err, int& out_http_status, std::string& used_endpoint) {
@@ -318,19 +325,6 @@ public:
             err.clear();
             used_endpoint.clear();
         }
-        auto make_payload = [&](const std::string& ep) {
-            nlohmann::json body;
-            body["images"] = nlohmann::json::array();
-            for (const auto& s : specs) {
-                body["images"].push_back({{"url", s.url}, {"max_n_token", s.max_n_token}});
-            }
-            if (is_remote_http_endpoint(ep)) body["transport"] = "inline";
-            return body.dump();
-        };
-        nlohmann::json resp;
-        if (!post_with_failover("/encode_images", make_payload, resp, err, out_http_status, used_endpoint)) {
-            return false;
-        }
         std::vector<std::string> created_cli_paths;
         auto cleanup_partial = [&]() {
             std::vector<std::string> all_paths = created_cli_paths;
@@ -342,28 +336,57 @@ public:
             if (!all_paths.empty()) release_spans(used_endpoint, all_paths);
             out_spans.clear();
         };
-        try {
-            const auto& arr = resp.at("spans");
-            if (!arr.is_array() || arr.size() != specs.size()) {
-                err = "vision sidecar returned mismatched span count";
+
+        out_spans.reserve(specs.size());
+        size_t base = 0;
+        while (base < specs.size()) {
+            size_t end = base;
+            size_t url_bytes = 0;
+            while (end < specs.size() && end - base < kImagesPerSidecarReq &&
+                   (end == base || url_bytes + specs[end].url.size() <= kImagesChunkUrlBytes)) {
+                url_bytes += specs[end].url.size();
+                ++end;
+            }
+            const size_t first = base;
+            const size_t last = end;
+            auto make_payload = [&](const std::string& ep) {
+                nlohmann::json body;
+                body["images"] = nlohmann::json::array();
+                for (size_t i = first; i < last; ++i) {
+                    body["images"].push_back({{"url", specs[i].url}, {"max_n_token", specs[i].max_n_token}});
+                }
+                if (is_remote_http_endpoint(ep)) body["transport"] = "inline";
+                return body.dump();
+            };
+            nlohmann::json resp;
+            if (!post_with_failover("/encode_images", make_payload, resp, err, out_http_status, used_endpoint)) {
+                cleanup_partial();
+                return false;
+            }
+            try {
+                const auto& arr = resp.at("spans");
+                if (!arr.is_array() || arr.size() != last - first) {
+                    err = "vision sidecar returned mismatched span count";
+                    out_http_status = 502;
+                    cleanup_partial();
+                    return false;
+                }
+                for (const auto& it : arr) {
+                    VisionEncodedSpan sp;
+                    if (!parse_span_json(it, sp, err, created_cli_paths, hidden_dim_)) {
+                        cleanup_partial();
+                        out_http_status = 502;
+                        return false;
+                    }
+                    out_spans.push_back(std::move(sp));
+                }
+            } catch (const std::exception& e) {
+                cleanup_partial();
+                err = std::string("malformed vision sidecar response: ") + e.what();
                 out_http_status = 502;
                 return false;
             }
-            out_spans.reserve(arr.size());
-            for (const auto& it : arr) {
-                VisionEncodedSpan sp;
-                if (!parse_span_json(it, sp, err, created_cli_paths, hidden_dim_)) {
-                    cleanup_partial();
-                    out_http_status = 502;
-                    return false;
-                }
-                out_spans.push_back(std::move(sp));
-            }
-        } catch (const std::exception& e) {
-            cleanup_partial();
-            err = std::string("malformed vision sidecar response: ") + e.what();
-            out_http_status = 502;
-            return false;
+            base = last;
         }
         return true;
     }

@@ -4846,6 +4846,138 @@ void test_phase9a_vision_client_hardening() {
         check(disjoint,
               "P9A VisionClient: two instances in same PID materialize disjoint /dev/shm/g2m_vis_cli_* paths");
     }
+
+    // 7. encode_images chunks specs over the sidecar's MAX_IMAGES_PER_REQ cap: every
+    //    POST carries <=64 images, the 65th/200th spec still produce spans, and a
+    //    mid-chunk HTTP 400 releases the spans of the chunks already posted.
+    {
+        // Mock sidecar: parses "url":"..." occurrences with Content-Length, replies with
+        // N synthetic shm-path spans, and rejects >64 images with HTTP 400 like server.py.
+        auto run_chunk_server = [&](std::vector<int>& counts_out, int reject_above, int fail_on_req,
+                                   int& srv_out) -> std::pair<int, std::thread> {
+            int port = 0;
+            const int srv = make_tcp_listener("127.0.0.2", port);
+            srv_out = srv;
+            check(srv >= 0, "P9A VisionClient: bound chunk-mock sidecar");
+            auto th = std::thread([srv, &counts_out, reject_above, fail_on_req] {
+                int req_idx = 0;
+                while (true) {
+                    const int c = ::accept(srv, nullptr, nullptr);
+                    if (c < 0) break;
+                    std::string req;
+                    char buf[4096];
+                    while (req.find("\r\n\r\n") == std::string::npos) {
+                        const ssize_t r = ::recv(c, buf, sizeof(buf), 0);
+                        if (r <= 0) break;
+                        req.append(buf, size_t(r));
+                    }
+                    const size_t sep = req.find("\r\n\r\n");
+                    if (sep == std::string::npos) { ::close(c); continue; }
+                    const size_t clp = req.find("Content-Length:");
+                    size_t cl = 0;
+                    if (clp != std::string::npos) cl = size_t(std::strtoull(req.c_str() + clp + 15, nullptr, 10));
+                    while (req.size() - (sep + 4) < cl) {
+                        const ssize_t r = ::recv(c, buf, sizeof(buf), 0);
+                        if (r <= 0) break;
+                        req.append(buf, size_t(r));
+                    }
+                    // Each image spec serializes one "url" key.
+                    int n_img = 0;
+                    for (size_t pos = req.find("\"url\""); pos != std::string::npos; pos = req.find("\"url\"", pos + 5)) {
+                        ++n_img;
+                    }
+                    counts_out.push_back(n_img);
+                    ++req_idx;
+                    std::string resp_body;
+                    const bool reject = (reject_above > 0 && n_img > reject_above) ||
+                                        (fail_on_req > 0 && req_idx == fail_on_req);
+                    if (reject) {
+                        resp_body = "{\"ok\":false,\"code\":\"bad_request\",\"error\":\"Too many images\"}";
+                    } else {
+                        nlohmann::json spans = nlohmann::json::array();
+                        for (int i = 0; i < n_img; ++i) {
+                            spans.push_back({
+                                {"n_tokens", 2},
+                                {"n_bytes", uint64_t(2u * 5120u * 2u)},
+                                {"sha256", std::string(64u, 'b')},
+                                {"shm_path", "/dev/shm/g2m_vis_mock_1_" + std::to_string(i) + ".bin"},
+                                {"cache_hit", false},
+                            });
+                        }
+                        resp_body = nlohmann::json{{"ok", true}, {"spans", spans}}.dump();
+                    }
+                    const std::string head = reject ? "HTTP/1.1 400 Bad Request\r\n" : "HTTP/1.1 200 OK\r\n";
+                    const std::string resp = head + "Content-Type: application/json\r\nContent-Length: " +
+                                             std::to_string(resp_body.size()) + "\r\nConnection: close\r\n\r\n" +
+                                             resp_body;
+                    (void)::send(c, resp.data(), resp.size(), MSG_NOSIGNAL);
+                    ::close(c);
+                }
+                ::close(srv);
+            });
+            return {port, std::move(th)};
+        };
+
+        // 7a. 65 specs -> two POSTs of 64+1, 65 spans back.
+        {
+            std::vector<int> counts;
+            int srv = -1;
+            auto [port, th] = run_chunk_server(counts, 64, 0, srv);
+            VisionSidecarClient cli("http://127.0.0.2:" + std::to_string(port), "", 8000);
+            std::vector<VisionImageReqSpec> specs;
+            for (int i = 0; i < 65; ++i) specs.push_back({"http://img/" + std::to_string(i) + ".png", 256});
+            std::vector<VisionEncodedSpan> spans;
+            std::string err, used;
+            int status = 0;
+            const bool ok = cli.encode_images(specs, spans, err, status, used);
+            ::shutdown(srv, SHUT_RDWR);  // unblock the mock's pending accept
+            th.join();
+            check(ok && status == 200 && spans.size() == 65 && counts.size() == 2 &&
+                      counts[0] == 64 && counts[1] == 1,
+                  "P9A VisionClient: 65 image specs chunk into 64+1 POSTs, never one oversized POST");
+            cli.release_spans(used, {spans.empty() ? "" : spans[0].shm_path});
+        }
+
+        // 7b. 200 specs -> POSTs of 64/64/64/8.
+        {
+            std::vector<int> counts;
+            int srv = -1;
+            auto [port, th] = run_chunk_server(counts, 64, 0, srv);
+            VisionSidecarClient cli("http://127.0.0.2:" + std::to_string(port), "", 15000);
+            std::vector<VisionImageReqSpec> specs;
+            for (int i = 0; i < 200; ++i) specs.push_back({"http://img/" + std::to_string(i) + ".png", 256});
+            std::vector<VisionEncodedSpan> spans;
+            std::string err, used;
+            int status = 0;
+            const bool ok = cli.encode_images(specs, spans, err, status, used);
+            ::shutdown(srv, SHUT_RDWR);
+            th.join();
+            const bool shape = counts.size() == 4 && counts[0] == 64 && counts[1] == 64 &&
+                               counts[2] == 64 && counts[3] == 8;
+            check(ok && status == 200 && spans.size() == 200 && shape,
+                  "P9A VisionClient: 200 image specs chunk into 64/64/64/8 POSTs");
+            cli.release_spans(used, {spans.empty() ? "" : spans[0].shm_path});
+        }
+
+        // 7c. Chunk 1 of 65 specs succeeds, the mock then fails request #2 (HTTP 400):
+        // the caller sees 400 and no span of chunk 1 stays behind (0 leaked shm).
+        {
+            std::vector<int> counts;
+            int srv = -1;
+            auto [port, th] = run_chunk_server(counts, 0, 2, srv);
+            VisionSidecarClient cli("http://127.0.0.2:" + std::to_string(port), "", 8000);
+            std::vector<VisionImageReqSpec> specs;
+            for (int i = 0; i < 65; ++i) specs.push_back({"http://img/" + std::to_string(i) + ".png", 256});
+            std::vector<VisionEncodedSpan> spans;
+            std::string err, used;
+            int status = 0;
+            const bool ok = cli.encode_images(specs, spans, err, status, used);
+            ::shutdown(srv, SHUT_RDWR);
+            th.join();
+            check(!ok && status == 400 && spans.empty(),
+                  "P9A VisionClient: chunked encode aborts on mid-batch sidecar 400, releases chunk-1 spans (0 leak)");
+        }
+    }
 }
 
 void test_post9_l5_host_kv_tree_relocate() {

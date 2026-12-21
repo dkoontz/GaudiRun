@@ -129,7 +129,9 @@ services:
       - "--port"
       - "${VISION_PORT:-8091}"
       - "--cache-mb"
-      - "${VISION_CACHE_MB:-1024}"
+      - "${VISION_CACHE_MB:-4096}"
+      - "--shm-cap-mb"
+      - "${VISION_SHM_CAP_MB:-4096}"
       - "--core-groups"
       - "${VISION_CORE_GROUPS:-32-39,40-47,48-55,56-63,96-103,104-111,112-119,120-127}"
     restart: unless-stopped

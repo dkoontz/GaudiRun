@@ -46,7 +46,7 @@ inline constexpr int kFrontendMaxRanks = 8;
 inline constexpr int kFrontendMaxSlotsPerRank = 64;
 inline constexpr int kFrontendDefaultSlotsPerRank = 8;
 inline constexpr uint32_t kFrontendMaxRpcTokens = 1048576;
-inline constexpr int kFrontendMaxRpcVlSpans = 64;
+inline constexpr int kFrontendMaxRpcVlSpans = 256;
 inline constexpr size_t kFrontendMaxGuidedSpecBytes = 524288;
 
 struct RpcVlSpan {
