@@ -248,6 +248,8 @@ bool parse_server_args(int argc, char** argv, ServerArgs& args, int& exit_code) 
                 "  --max-slots N                  Max concurrent slots per rank [1..%d] (default: %d)\n"
                 "  --max-queue N                  Max pending HTTP requests in queue (default: 64)\n"
                 "  --default-max-tokens N         Default completion token limit (default: 32768)\n"
+                "  --default-temperature F        Default sampling temperature for requests that omit it [>= 0] (default: G2M_DEFAULT_TEMPERATURE or 0.0)\n"
+                "  --default-top-k N              Default top-k filter for requests that omit it [0..1048576] (0 = disabled, default: 0)\n"
                 "  --keepalive-sec N              SSE keepalive comment interval in seconds (default: 10)\n"
                 "  --coalesce-ms N                Scheduler batch coalescing window in ms (default: 2)\n"
                 "  --chunk-active-slice-toks N    Active prefill chunk slice cap (0 = auto)\n"
@@ -537,6 +539,20 @@ bool parse_server_args(int argc, char** argv, ServerArgs& args, int& exit_code) 
         }
         else if (a == "--default-max-tokens") {
             if (!parse_int_flag("--default-max-tokens", args.default_max_tokens, 1, 1048576)) return false;
+        }
+        else if (a == "--default-temperature") {
+            const char* raw = require_val("--default-temperature", "a finite number >= 0");
+            if (!raw) return false;
+            double v = 0.0;
+            if (!parse_strict_double(raw, v) || v < 0.0) {
+                std::fprintf(stderr, "FATAL: --default-temperature '%s' must be a finite number >= 0\n", raw);
+                exit_code = 2;
+                return false;
+            }
+            args.default_temperature = static_cast<float>(v);
+        }
+        else if (a == "--default-top-k") {
+            if (!parse_int_flag("--default-top-k", args.default_top_k, 0, 1048576)) return false;
         }
         else if (a == "--keepalive-sec") {
             if (!parse_int_flag("--keepalive-sec", args.keepalive_sec, 0, 86400)) return false;

@@ -188,6 +188,7 @@ ModelsMetadata ClusterServingRuntime::models_metadata() const {
     m.spec_decoding = use_spec;
     m.default_temperature = eng_cfg.frontend.default_temperature;
     m.default_top_p = eng_cfg.frontend.default_top_p;
+    m.default_top_k = eng_cfg.frontend.default_top_k;
     return m;
 }
 

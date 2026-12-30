@@ -233,7 +233,7 @@ v2.1.0 新增独立 Rust/Axum 异步 L7 边车网关（位于 [`gateway/`](gatew
 
 ### OpenAI API 示例与默认采样
 
-两款模型在省略参数时均默认 **`temperature = 1.0`、`top_p = 1.0`**（对齐 OpenAI 并避免 DeepSeek-V4.1 贪心复读），可通过 `G2M_DEFAULT_TEMPERATURE` / `G2M_DEFAULT_TOP_P` 调整默认值；请求支持 `min_p`、`repetition_penalty`（兼容别名 `repeat_penalty`）、`top_k`、`presence_penalty`、`frequency_penalty` 与 `seed`。确定性评测请显式传 `"temperature": 0.0`。
+两款模型在省略参数时均默认 **`temperature = 1.0`、`top_p = 1.0`**（对齐 OpenAI 并避免 DeepSeek-V4.1 贪心复读），top-k 默认关闭。可用 `--default-temperature F` 与 `--default-top-k N` 设置服务端默认值（`serve.sh` 配置文件中对应 `DEFAULT_TEMPERATURE` / `DEFAULT_TOP_K`；环境变量 `G2M_DEFAULT_TEMPERATURE` / `G2M_DEFAULT_TOP_P` 仍作为回退，top-k 为 `0` 表示关闭）。请求中传入 `temperature` 或 `top_k` 会覆盖默认值，并支持 `min_p`、`repetition_penalty`（兼容别名 `repeat_penalty`）、`top_p`、`presence_penalty`、`frequency_penalty` 与 `seed`。确定性评测请显式传 `"temperature": 0.0`。
 
 > **采样吞吐说明（Issue #10）**：默认随机采样 `temperature = 1.0` 下，因输出分布更发散（`SmartDynK` 会动态下调验证深度 `K`）且当前 `T > 0` 仍经宿主机 CPU 校验 logits，吞吐会低于纯贪心 `temperature = 0.0`。如需定深度复现对比，可传 `--smart-dyn-k fixed3` / `fixed6`；真实多流 `T = 1.0` 实测见 [`docs/PROD_FASTPATH_GUIDELINES.md`](docs/PROD_FASTPATH_GUIDELINES.md)。
 

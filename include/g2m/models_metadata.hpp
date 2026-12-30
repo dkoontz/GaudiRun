@@ -52,6 +52,7 @@ struct ModelsMetadata {
     bool spec_decoding = false;
     float default_temperature = 0.0f;
     float default_top_p = 1.0f;
+    int32_t default_top_k = 0;
 };
 
 // Builds the /v1/models payload: {"object":"list","data":[<model card>]}.
@@ -94,6 +95,7 @@ inline nlohmann::ordered_json build_models_response(const ModelsMetadata& meta, 
     m["supports_speculative_decoding"] = meta.spec_decoding;
     m["default_temperature"] = clean_float_to_double(meta.default_temperature);
     m["default_top_p"] = clean_float_to_double(meta.default_top_p);
+    m["default_top_k"] = meta.default_top_k;
 
     nlohmann::ordered_json data = nlohmann::ordered_json::array();
     data.push_back(std::move(m));

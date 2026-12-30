@@ -182,6 +182,7 @@ void ClusterServingRuntime::populate_health(ojson& j) const {
     j["prefix_cache_avg_restore_ms"] = (rst_cnt > 0) ? (double(rst_tot_us) / (1000.0 * double(rst_cnt))) : 0.0;
     j["default_temperature"] = eng_cfg.frontend.default_temperature;
     j["default_top_p"] = eng_cfg.frontend.default_top_p;
+    j["default_top_k"] = eng_cfg.frontend.default_top_k;
     j["default_max_tokens"] = eng_cfg.frontend.default_max_tokens;
     j["max_queue"] = eng_cfg.frontend.max_queue;
     j["keepalive_sec"] = eng_cfg.frontend.keepalive_sec;

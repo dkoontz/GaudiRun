@@ -1213,8 +1213,11 @@ int run_worker(const ServerArgs& args, int rank, int world_size, int module_id,
     const int default_prefill_share = throughput_profile ? 75 : 50;
     const int prefill_share_pct = std::clamp(server_env_int("G2M_PREFILL_SHARE_PCT", default_prefill_share), 0, 95);
     const int eff_coalesce_ms = args.coalesce_ms_set ? args.coalesce_ms : (throughput_profile ? 5 : 2);
-    const float default_temperature = std::max(0.0f, float(server_env_double("G2M_DEFAULT_TEMPERATURE", 0.0)));
+    const float default_temperature = (args.default_temperature >= 0.0f)
+        ? args.default_temperature
+        : std::max(0.0f, float(server_env_double("G2M_DEFAULT_TEMPERATURE", 0.0)));
     const float default_top_p = std::clamp(float(server_env_double("G2M_DEFAULT_TOP_P", 1.0)), 1e-4f, 1.0f);
+    const int32_t default_top_k = (args.default_top_k >= 0) ? args.default_top_k : 0;
     std::string api_key = args.api_key;
     if (api_key.empty()) {
         if (const char* env_k = std::getenv("G2M_API_KEY"); env_k && *env_k) api_key = env_k;
@@ -1252,6 +1255,7 @@ int run_worker(const ServerArgs& args, int rank, int world_size, int module_id,
     se_cfg.frontend.keepalive_sec = keepalive_sec;
     se_cfg.frontend.default_temperature = default_temperature;
     se_cfg.frontend.default_top_p = default_top_p;
+    se_cfg.frontend.default_top_k = default_top_k;
     se_cfg.frontend.log_requests = log_requests;
     se_cfg.frontend.max_decompress_mb = args.max_decompress_mb;
     se_cfg.frontend.guided_decoding_enabled = guided_ctx.enabled;
@@ -1414,12 +1418,12 @@ int run_worker(const ServerArgs& args, int rank, int world_size, int module_id,
 
     const int64_t pfx_budget_mb = int64_t(pfx_eff_budget_bytes >> 20);
     const bool pfx_active = (pfx_budget_mb > 0);
-    std::printf("[g2m_server] READY on http://%s:%d (%d-card %s continuous batching, profile=%s, drafter=%s, max_seq=%d, max_conc=%d, max_queue=%d, default_max_tok=%d, keepalive=%ds, auth=%d, chunk_slice=%d, active_slice=%d, prefill_share=%d%%, coalesce_ms=%d, default_temp=%.2f, default_top_p=%.2f, prefix_cache=%lld MiB [req=%lld MiB radix=%d shm=%d post_decode=%d disk=%d], shutdown_timeout=%ds, model=%s, vocab=%zu)\n",
+    std::printf("[g2m_server] READY on http://%s:%d (%d-card %s continuous batching, profile=%s, drafter=%s, max_seq=%d, max_conc=%d, max_queue=%d, default_max_tok=%d, keepalive=%ds, auth=%d, chunk_slice=%d, active_slice=%d, prefill_share=%d%%, coalesce_ms=%d, default_temp=%.2f, default_top_p=%.2f, default_top_k=%d, prefix_cache=%lld MiB [req=%lld MiB radix=%d shm=%d post_decode=%d disk=%d], shutdown_timeout=%ds, model=%s, vocab=%zu)\n",
                 args.host.c_str(), args.port, world_size, topo_mode.c_str(), serving_profile.c_str(),
                 use_dspark ? engine.drafter_name() : "none", args.max_seq_len, max_conc,
                 max_queue, default_max_tokens, keepalive_sec, api_key.empty() ? 0 : 1,
                 chunk_slice_toks, chunk_active_slice_toks, prefill_share_pct, eff_coalesce_ms,
-                double(default_temperature), double(default_top_p),
+                double(default_temperature), double(default_top_p), int(default_top_k),
                 static_cast<long long>(pfx_budget_mb),
                 static_cast<long long>(pfx_req_mb),
                 pfx_active ? 1 : 0, (pfx_active && pfx_shm_share_en) ? 1 : 0,

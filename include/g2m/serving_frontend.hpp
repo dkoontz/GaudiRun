@@ -111,6 +111,8 @@ struct ServerArgs {
     int max_queue = 64;
     bool max_queue_set = false;
     int default_max_tokens = 32768;
+    float default_temperature = -1.0f;  // --default-temperature (unset: env / 0.0)
+    int32_t default_top_k = -1;         // --default-top-k (unset: 0 = disabled)
     int keepalive_sec = 10;
     int coalesce_ms = 2;
     bool coalesce_ms_set = false;
@@ -586,6 +588,7 @@ struct FrontendConfig {
     int keepalive_sec = 10;
     float default_temperature = 0.0f;
     float default_top_p = 1.0f;
+    int32_t default_top_k = 0;
     bool log_requests = true;
     int max_decompress_mb = 64;
     bool guided_decoding_enabled = false;
@@ -750,6 +753,7 @@ public:
         m.spec_decoding = false;
         m.default_temperature = cfg.default_temperature;
         m.default_top_p = cfg.default_top_p;
+        m.default_top_k = cfg.default_top_k;
         return m;
     }
 

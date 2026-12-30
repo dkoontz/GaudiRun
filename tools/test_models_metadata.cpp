@@ -58,6 +58,7 @@ void test_dsv41_full_multimodal() {
     meta.spec_decoding = true;
     meta.default_temperature = 0.0f;
     meta.default_top_p = 1.0f;
+    meta.default_top_k = 0;
 
     const ojson resp = build_models_response(meta, 1700000000);
     check(resp.value("object", "") == "list", "dsv41: top-level object is list");
@@ -149,13 +150,14 @@ void test_float_precision_defaults() {
     meta.default_max_tokens = 1024;
     meta.default_temperature = 0.7f;
     meta.default_top_p = 0.95f;
+    meta.default_top_k = 40;
 
     const ojson resp = build_models_response(meta, 1700000003);
     const std::string dumped = resp.dump();
     check(dumped.find("\"default_temperature\":0.7,") != std::string::npos,
           "float: default_temperature serializes as exact 0.7");
-    check(dumped.find("\"default_top_p\":0.95}") != std::string::npos,
-          "float: default_top_p serializes as exact 0.95");
+    check(dumped.find("\"default_top_p\":0.95,\"default_top_k\":40}") != std::string::npos,
+          "float: default_top_p serializes as exact 0.95, default_top_k as 40");
     check(dumped.find("0.6999999") == std::string::npos,
           "float: no double-widening noise for 0.7f");
     check(dumped.find("0.9499999") == std::string::npos,

@@ -237,7 +237,7 @@ To eliminate partial prefix-cache TTFT cliffs above 64K and expose per-phase tim
 
 ### OpenAI API & Sampling Defaults
 
-Both models default to **`temperature = 1.0`, `top_p = 1.0`** when omitted (matching OpenAI and avoiding greedy loops on DeepSeek-V4.1); override with `G2M_DEFAULT_TEMPERATURE` / `G2M_DEFAULT_TOP_P`. Requests also accept `min_p`, `repetition_penalty` (or `repeat_penalty`), `top_k`, `presence_penalty`, `frequency_penalty`, and `seed`. Pass `"temperature": 0.0` for deterministic evals.
+Both models default to **`temperature = 1.0`, `top_p = 1.0`** when omitted (matching OpenAI and avoiding greedy loops on DeepSeek-V4.1), with top-k disabled. Set the server defaults with `--default-temperature F` and `--default-top-k N` (also `DEFAULT_TEMPERATURE` / `DEFAULT_TOP_K` in the `serve.sh` settings file; `G2M_DEFAULT_TEMPERATURE` / `G2M_DEFAULT_TOP_P` remain as environment fallbacks, and `0` for top-k disables it). Requests that send `temperature` or `top_k` override the defaults, and also accept `min_p`, `repetition_penalty` (or `repeat_penalty`), `top_p`, `presence_penalty`, `frequency_penalty`, and `seed`. Pass `"temperature": 0.0` for deterministic evals.
 
 > **Sampling throughput note (Issue #10)**: Under stochastic `temperature = 1.0`, `SmartDynK` adapts verify depth (`K`) to higher-entropy output and `T > 0` currently verifies logits on host CPU, so raw throughput is lower than greedy `temperature = 0.0`. Use `--smart-dyn-k fixed3` / `fixed6` for fixed-depth A/B benchmarks; see [`docs/PROD_FASTPATH_GUIDELINES.md`](docs/PROD_FASTPATH_GUIDELINES.md) for measured multi-stream `T = 1.0` results.
 

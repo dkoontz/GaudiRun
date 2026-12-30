@@ -380,6 +380,7 @@ ModelsMetadata ServingEngine::models_metadata() const {
     m.spec_decoding = caps.supports_speculative_decode || (backend_.spec_depth() > 0);
     m.default_temperature = cfg_.frontend.default_temperature;
     m.default_top_p = cfg_.frontend.default_top_p;
+    m.default_top_k = cfg_.frontend.default_top_k;
     return m;
 }
 
@@ -447,6 +448,9 @@ void ServingEngine::populate_health(ojson& j) const {
     j["auth_enabled"] = !cfg_.frontend.api_key.empty();
     j["max_queue"] = cfg_.frontend.max_queue;
     j["default_max_tokens"] = cfg_.frontend.default_max_tokens;
+    j["default_temperature"] = cfg_.frontend.default_temperature;
+    j["default_top_p"] = cfg_.frontend.default_top_p;
+    j["default_top_k"] = cfg_.frontend.default_top_k;
     j["keepalive_sec"] = cfg_.frontend.keepalive_sec;
     j["draining"] = draining_.load(std::memory_order_acquire);
     j["vision_enabled"] = vision_client_->enabled();

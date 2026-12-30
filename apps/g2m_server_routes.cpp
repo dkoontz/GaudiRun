@@ -280,6 +280,7 @@ void handle_gen(ServingBackend& backend, const httplib::Request& req, httplib::R
     const int default_max_tokens = cfg.default_max_tokens;
     const float default_temperature = cfg.default_temperature;
     const float default_top_p = cfg.default_top_p;
+    const int32_t default_top_k = cfg.default_top_k;
     const int32_t think_end_id = codec.think_end_token_id();
     const int32_t bos_id = tok.bos_id();
     const std::string_view think_end_marker = codec.think_end_marker();
@@ -346,6 +347,7 @@ void handle_gen(ServingBackend& backend, const httplib::Request& req, httplib::R
         SamplingParams sp{};
         sp.temperature = default_temperature;
         sp.top_p = default_top_p;
+        sp.top_k = default_top_k;
         try {
             if (body.contains("temperature") && !body["temperature"].is_null())
                 sp.temperature = body["temperature"].get<float>();

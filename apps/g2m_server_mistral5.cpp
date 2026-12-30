@@ -155,6 +155,10 @@ ServingEngineConfig make_m5_engine_cfg(const ServerArgs& args, const DpTopologyP
     sc.frontend.max_conc = max_slots;
     sc.frontend.max_queue = args.max_queue;
     sc.frontend.default_max_tokens = std::min(args.default_max_tokens, kv_cap);
+    sc.frontend.default_temperature = (args.default_temperature >= 0.0f)
+        ? args.default_temperature
+        : std::max(0.0f, float(server_env_double("G2M_DEFAULT_TEMPERATURE", 0.0)));
+    sc.frontend.default_top_k = (args.default_top_k >= 0) ? args.default_top_k : 0;
     sc.frontend.keepalive_sec = args.keepalive_sec;
     sc.frontend.max_decompress_mb = args.max_decompress_mb;
     sc.frontend.guided_decoding_enabled = guided_on;
